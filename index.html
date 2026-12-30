@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram</title>
+<link rel="icon" href="data:,">
+<style>:root { color-scheme: light; background: #fff; }</style>
+<link rel="preconnect" href="https://meta-track-production.up.railway.app" crossorigin>
+<script>
+/* ===== SETTINGS ===== */
+var PIXEL_ID = '3252664438458434'; // this page's own Meta pixel ID
+var CHANNEL = 'fl7pwwmo';     // The South Indian Lobby in MetaTrack
+var DEST = 'https://t.me/+whGrJiBYBjdhMzdl'; // shared link, used only when MetaTrack gives no personal one
+var MIN_WAIT = 400;           // never opens Telegram sooner than this (ms)
+var MAX_WAIT = 4000;          // and never longer than this
+/* Never put a Conversions API token in this file: the repo is public. It is saved in MetaTrack. */
+
+(function () {
+  var TRACKER = 'https://meta-track-production.up.railway.app', KEY = 'mt_v_' + CHANNEL;
+  var gone = false, visit = null;
+
+  function cookie(n) {
+    var m = document.cookie.match('(?:^|; )' + n + '=([^;]*)');
+    return m ? m[1] : '';
+  }
+  function save(n, v) { document.cookie = n + '=' + v + '; path=/; max-age=7776000; SameSite=Lax'; }
+
+  // Same cookie formats the Meta pixel uses, so events match back to the ad click
+  var fbp = cookie('_fbp'), fbc = cookie('_fbc');
+  var clid = new URLSearchParams(location.search).get('fbclid') || '';
+  if (!fbp) save('_fbp', fbp = 'fb.1.' + Date.now() + '.' + Math.floor(1e9 + Math.random() * 9e9));
+  if (clid && fbc.split('.').slice(3).join('.') !== clid) save('_fbc', fbc = 'fb.1.' + Date.now() + '.' + clid);
+
+  // PageView only. MetaTrack sends Subscribe from the server for each real join request:
+  // sending it here, or from a Meta rule, would count it twice.
+  function pageView() {
+    if (!PIXEL_ID) return;
+    var q = new URLSearchParams({
+      id: PIXEL_ID, ev: 'PageView', dl: location.href, rl: document.referrer, ts: Date.now(),
+      eid: 'PageView.' + Date.now() + '.' + Math.random().toString(36).slice(2), fbp: fbp
+    });
+    if (fbc) q.set('fbc', fbc);
+    var url = 'https://www.facebook.com/tr/?' + q;
+    try { fetch(url, { mode: 'no-cors', credentials: 'include', keepalive: true }).catch(function () {}); }
+    catch (e) { new Image().src = url; }
+  }
+
+  // MetaTrack, called directly: loading its mt.js first would add about half a second
+  function post(path, data) {
+    return fetch(TRACKER + path, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(data), keepalive: true });
+  }
+  function json(r) { return r.json(); }
+  function browser() {
+    try {
+      var b = localStorage.getItem('mt_b');
+      if (!b) localStorage.setItem('mt_b', b = Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+      return b;
+    } catch (e) { return null; }
+  }
+  function getVisit() { // a reload within 30 minutes is the same visit
+    try {
+      var c = JSON.parse(sessionStorage.getItem(KEY));
+      if (c && Date.now() - c.t < 18e5 && c.f === clid) return Promise.resolve(c.v);
+    } catch (e) {}
+    return post('/api/visit', { c: CHANNEL, url: location.href, ref: document.referrer, fbc: fbc || null, fbp: fbp, b: browser(), wd: navigator.webdriver === true })
+      .then(json).then(function (j) {
+        if (j.v) try { sessionStorage.setItem(KEY, JSON.stringify({ v: j.v, t: Date.now(), f: clid })); } catch (e) {}
+        return j.v;
+      });
+  }
+  function getLink(tries) { // this visitor's own invite link, so the join is matched to the ad they clicked
+    return post('/api/prepare', { v: visit, fbp: fbp }).then(json).then(function (j) {
+      if (j.personal) return j.link;
+      if (j.final || tries < 2) return null;
+      return new Promise(function (ok) { setTimeout(ok, 700); }).then(function () { return getLink(tries - 1); });
+    });
+  }
+
+  function go(link) {
+    if (gone) return;
+    gone = true;
+    if (link) {
+      post('/api/click', { v: visit, fbp: fbp }).catch(function () {}); // counts as the JOIN tap in the report
+    }
+    location.replace(link || DEST); // replace: the Back button skips this blank page
+  }
+
+  function start() {
+    var t0 = Date.now();
+    pageView();
+    setTimeout(function () { go(); }, MAX_WAIT);
+    getVisit().then(function (v) { visit = v; return v ? getLink(3) : null; })
+      .catch(function () { return null; })
+      .then(function (link) { setTimeout(function () { go(link); }, Math.max(0, MIN_WAIT - (Date.now() - t0))); });
+  }
+  // Pages opened in the background or preloaded wait until someone looks at them
+  if (document.visibilityState === 'visible') start();
+  else document.addEventListener('visibilitychange', function h() {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', h);
+    start();
+  });
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=https://t.me/+whGrJiBYBjdhMzdl"></noscript>
+</head>
+<body></body>
+</html>
